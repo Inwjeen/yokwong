@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>โดนยกวง</title>
+<meta name="claude:search" content="เว็บรวมเกมวงเหล้าและเกมไพ่ 8 เกมสำหรับเล่นกับเพื่อนด้วยมือถือเครื่องเดียว มีไพ่วงเหล้า หมุนขวด ฉันไม่เคย ใครน่าจะ จริงหรือกล้า เลขระเบิด นิ้วจิ้ม และจระเข้งับ สำหรับคนอายุ 20 ปีขึ้นไป ฉาก 3D สไตล์บาร์นีออนพื้นมืด คล้าย King's Cup, Truth or Dare, Never Have I Ever party game">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="description" content="เกมวงเหล้า 8 เกม ในมือถือเครื่องเดียว เปิดแล้วเล่นได้เลย">
+<meta property="og:type" content="website">
+<meta property="og:title" content="โดนยกวง">
+<meta property="og:description" content="เกมวงเหล้า 8 เกม ในมือถือเครื่องเดียว เปิดแล้วเล่นได้เลย สำหรับอายุ 20 ปีขึ้นไป">
+<meta name="theme-color" content="#07120f">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mitr:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div id="app">
+  <canvas id="c" aria-hidden="true"></canvas>
+  <div id="seats"></div>
+  <div id="vig" aria-hidden="true"></div>
+  <main id="screen"><div id="top"></div><div id="bottom"></div></main>
+  <div id="overs"></div>
+  <button id="mute" type="button" aria-label="ปิดเสียง"></button>
+  <div id="toast" role="status"></div>
+  <div id="live" class="sr" aria-live="assertive"></div>
+  <div id="boot"><strong>โดนยกวง</strong><p>กำลังเช็ดโต๊ะรอ</p><button type="button" class="big" hidden onclick="location.reload()">ลองใหม่</button></div>
+</div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
