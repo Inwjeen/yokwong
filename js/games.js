@@ -1,4 +1,4 @@
-// กติกาของทั้ง 8 เกม แต่ละเกมมี run(c) ที่วนเล่นไปเรื่อยๆ
+// กติกาของทั้ง 9 เกม แต่ละเกมมี run(c) ที่วนเล่นไปเรื่อยๆ
 // กดข้าม / แก้รายชื่อ / ออกเกม = ยกเลิกของเดิมทั้งหมดแล้วเรียก run ใหม่ (สถานะอยู่ใน c.mem)
 import * as stage from './stage.js';
 import * as D from './draw.js';
@@ -22,8 +22,9 @@ async function dealQuestion(c, q, head, key, quick) {
 async function toss(card) { if (!card) return; sfx.deal(); const a = card.out, b = a < 0 ? -1 : 1; await stage.tween(260, k => { card.out = a + (b - a) * k; }, k => k * k); card.remove(); }
 
 async function empty(c, key, filter) {
-  stage.clearCards(); stage.showDeck(0); c.panel('หมดคลังแล้ว', 'เล่นครบทุกข้อที่เปิดไว้แล้ว จะเริ่มวนใหม่หรือไปเกมอื่นก็ได้');
-  await c.choose([['วนใหม่ตั้งแต่ต้น', 'again']]); recycle(key, filter);
+  stage.clearCards(); stage.showDeck(0); c.panel('หมดคลังแล้ว', key === 'dare' ? 'เล่นครบทุกใบแล้ว วนใหม่หรือไปเกมอื่นก็ได้' : 'เล่นครบทุกข้อในหมวดที่เปิดไว้แล้ว วนใหม่หรือเปิดหมวดอื่นด้านบนก็ได้');
+  const act = await new Promise(res => { c.choose([['วนใหม่ตั้งแต่ต้น', 'again']]).then(res); c.onSet = () => { c.choose([]); res('set'); }; }); // เปิดหมวดอื่นก็เล่นต่อได้เลย
+  c.onSet = null; c.panel(); if (act === 'again') recycle(key, filter);
 }
 
 // ---------- 1. ไพ่ชนแก้ว ----------
@@ -152,7 +153,7 @@ const bottle = {
 
 // ---------- 3. ฉันไม่เคย ----------
 const never = { // ไม่ต้องกดชื่อ ใครเคยก็จิบกันเอง
-  view: 'table', noSkip: true,
+  view: 'table', noSkip: true, sets: true,
   async run(c) {
     for (;;) {
       c.side(); c.pointer(null); c.panel(null, 'ใครเคย จิบ 1 ที น้ำเปล่าก็นับ'); c.choose([]);
@@ -179,7 +180,7 @@ function swipe(c, card, go) {
 
 // ---------- 4. ใครน่าจะ ----------
 const likely = {
-  view: 'table',
+  view: 'table', sets: true,
   skip(c) { c.mem.q = null; advance(); },
   async run(c) {
     for (;;) {
@@ -197,7 +198,7 @@ const likely = {
 
 // ---------- 5. จริงหรือกล้า ----------
 const truth = {
-  view: 'table',
+  view: 'table', sets: true,
   skip(c) { c.mem.q = null; advance(); },
   async run(c) {
     for (;;) {
@@ -352,4 +353,20 @@ function pickTooth(c, m, left) {
     });
   });
 }
-export const GAMES = { cards, bottle, never, likely, truth, bomb, finger, croc };
+
+// ---------- 9. มือถือสั่ง ----------
+const dont = { // ทำกับมือถือของตัวเอง ผลว่าใครจิบเขียนไว้ใต้การ์ด
+  view: 'table',
+  skip(c) { c.mem.q = null; advance(); },
+  async run(c) {
+    for (;;) {
+      c.pointer(null); c.panel(); c.choose([]); const quick = !!c.mem.q, q = c.mem.q ||= nextItem('dare'); c.turn('หยิบมือถือมา', turnPlayer());
+      if (!q) { await empty(c, 'dare'); continue; }
+      stage.showDeck(26); const card = await dealQuestion(c, q, 'มือถือสั่ง', 'dont', quick);
+      c.panel(null, null, [h('div.outs', {}, q.out.split(' / ').map(t => h('b', {}, t))), h('p', {}, 'ไม่กล้าทำ จิบ 1 ที น้ำเปล่าก็นับ')]);
+      await new Promise(res => { c.choose([['คนต่อไป', 1]]).then(res); swipe(c, card, () => { c.choose([]); res(); }); });
+      c.pointer(null); c.panel(); c.mem.q = null; advance(); await toss(card);
+    }
+  },
+};
+export const GAMES = { cards, bottle, never, likely, truth, bomb, finger, croc, dont };

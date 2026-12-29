@@ -1,7 +1,7 @@
 // เส้นทางหน้า: หน้าแรก > ใส่ชื่อ > เลือกเกม > เล่น > จบวง
 import * as stage from './stage.js';
 import * as D from './draw.js';
-import { S, data, save, loadData, active, byId, addPlayer, removePlayer, swapPlayers, turnPlayer, nextLoop, newCircle, wipe, rnd, any, cardRules, MIN, MAX } from './store.js';
+import { S, data, save, loadData, active, byId, addPlayer, removePlayer, swapPlayers, turnPlayer, nextLoop, newCircle, wipe, rnd, any, cardRules, MIN, MAX, SETS } from './store.js';
 import { sfx, unlock, stopAll, buzz } from './audio.js';
 import { $, h, btn, iconBtn, icon, screen, sheet, closeSheets, confirmSheet, circleSheet, toggle, toast, showSeats, hideSeats, drawMute, measure, clearBig, thump, hasSheet, say } from './ui.js';
 import { GAMES } from './games.js';
@@ -67,7 +67,6 @@ function pick() {
 }
 function settings() {
   sheet('ตั้งค่า', done => [
-    toggle('คำถาม 20+', 'เรื่องแฟนเก่า คนคุย คืนปาร์ตี้', () => S.q20, v => { S.q20 = v; save(); }),
     toggle('เอฟเฟกต์ลุ้น', 'ซูม สั่น และช้าลงก่อนเฉลย', () => S.fx, v => { S.fx = v; save(); stage.setFx(v); }),
     toggle('สั่นตอนมีคนแพ้', 'ใช้ได้เฉพาะเครื่องที่รองรับ', () => S.vibrate, v => { S.vibrate = v; save(); }),
     h('div.row.col', {}, btn('แก้คำสั่งไพ่', () => { done(); editCards(); }, 'ghost'), btn('ล้างข้อมูลในเครื่อง', async () => { if (await confirmSheet('ล้างทุกอย่างเลยนะ', 'ชื่อและคำสั่งไพ่ที่แก้ไว้จะหายไปจากเครื่องนี้ เรียกคืนไม่ได้', 'ล้างเลย')) { wipe(); home(); } }, 'ghost'))]);
@@ -90,7 +89,7 @@ function play(id) {
   leave(); const G = data.games, gm = G.find(g => g.id === id), mod = GAMES[id]; lastGame = G.indexOf(gm); $('#screen').style.setProperty('--g', gm.color);
   stage.view(mod.view, 1);
   const turn = h('div.turn', { 'aria-live': 'polite' }), chips = h('div.chips'), panel = h('div.panel'), acts = h('div.row'), side = h('div.side');
-  const restart = () => { stage.cancel(); stopAll(); closeSheets(); clearBig(); stage.reset(); ptr = tapMeshes = onTap = null; side.replaceChildren(); c.lost = false; mod.run(c).catch(e => console.error(e)); };
+  const restart = () => { stage.cancel(); stopAll(); closeSheets(); clearBig(); stage.reset(); ptr = tapMeshes = onTap = c.onSet = null; side.replaceChildren(); c.lost = false; mod.run(c).catch(e => console.error(e)); };
   const c = {
     mem: {}, again: restart, crown, shake: () => thump(1.2), pointer: p => { ptr = p; },
     turn(text, p) { turn.replaceChildren(...(p ? [h('b', { style: `--c:${p.color}` }, p.name), h('span', {}, text)] : [h('b.solo', {}, text)])); },
@@ -109,9 +108,20 @@ function play(id) {
     /** ปุ่มหลักของตานี้ รอจนกด ถ้าส่ง tap มา แตะของในฉากแทนปุ่มได้ */
     choose(list, tap) { return new Promise(res => { const done = k => { acts.replaceChildren(); tapMeshes = onTap = null; res(k); }; acts.replaceChildren(...list.map(([t, k, cls = 'game']) => btn(t, () => done(k), 'big ' + cls))); measure(); if (tap === true) onTap = () => { sfx.tap(); done(list[0][1]); }; else if (tap) { tapMeshes = tap; onTap = i => { sfx.tap(); done(list[i][1]); }; } }); },
   };
-  screen('game', [h('div.bar', {}, iconBtn('back', 'กลับไปเลือกเกม', pick), h('h1', {}, gm.name), iconBtn('people', 'คนในวง', async () => { const b = JSON.stringify(active().map(p => p.id)); await circleSheet(); if (game === c && b !== JSON.stringify(active().map(p => p.id))) restart(); })), turn, chips],
+  screen('game', [h('div.bar', {}, iconBtn('back', 'กลับไปเลือกเกม', pick), h('h1', {}, gm.name), iconBtn('people', 'คนในวง', async () => { const b = JSON.stringify(active().map(p => p.id)); await circleSheet(); if (game === c && b !== JSON.stringify(active().map(p => p.id))) restart(); })), mod.sets && setPicker(c), turn, chips],
     [side, panel, acts, h('nav', {}, btn('กติกา', () => rules(gm)), mod.noSkip ? null : btn('ข้าม', () => { if (!c.lost) mod.skip?.(c); restart(); }), btn('เกมถัดไป', () => play(G[(G.indexOf(gm) + 1) % G.length].id)))]);
   game = c; mod.run(c).catch(e => console.error(e));
+}
+/** แถวหมวดคำถาม เปิดปิดได้หลายหมวด การ์ดที่เปิดอยู่ไม่เปลี่ยน เริ่มใช้ใบถัดไป */
+function setPicker(c) {
+  return h('div.sets', { role: 'group', 'aria-label': 'หมวดคำถาม' }, SETS.map(([k, e, t]) => {
+    const b = h('button', { type: 'button', class: k, 'aria-pressed': String(S.sets.includes(k)), onclick: () => {
+      const on = !S.sets.includes(k);
+      if (!on && S.sets.length === 1) { sfx.wrong(); return toast('เปิดไว้อย่างน้อย 1 หมวดนะ'); }
+      S.sets = on ? [...S.sets, k] : S.sets.filter(x => x !== k); save(); sfx.tap();
+      b.setAttribute('aria-pressed', String(on)); if (c.onSet) c.onSet(); else toast(`${on ? 'เปิด' : 'ปิด'}หมวด${t}แล้ว เริ่มใบถัดไป`);
+    } }, h('i', { 'aria-hidden': 'true' }, e), t); return b;
+  }));
 }
 const rules = gm => sheet(`กติกา ${gm.name}`, done => [h('ol.rules', {}, gm.rules.map(t => h('li', {}, t))),
   gm.id === 'cards' && h('table.crules', {}, h('tbody', {}, cardRules().map(r => h('tr', {}, h('th', {}, r.rank), h('td', {}, r.title))))),

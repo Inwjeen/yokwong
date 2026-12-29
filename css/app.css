@@ -75,6 +75,18 @@ input::placeholder{color:#6f9384}
 .gname{display:flex;align-items:center;gap:10px}.gname>div{flex:1;text-align:center}.gname h2{font-size:30px;line-height:1.35;color:var(--g)}.gname p{font-size:17px}
 [data-name=pick] .big{flex:none}
 
+/* หมวดคำถาม */
+.sets{display:flex;justify-content:center;gap:6px;margin-top:10px}
+.sets button{--k:var(--mint);min-height:44px;padding:2px 11px;border-radius:99px;font-size:15px;font-weight:500;white-space:nowrap;color:var(--dimink);background:rgba(7,18,15,.72);border:2px solid var(--line);transition:.15s}
+.sets .love{--k:#ff7fb5}.sets .spicy{--k:#ff7a45}
+.sets i{font-style:normal;margin-right:5px;filter:grayscale(1);opacity:.6}
+.sets [aria-pressed=true]{color:var(--k);border-color:var(--k);box-shadow:0 0 12px color-mix(in srgb,var(--k) 35%,transparent)}.sets [aria-pressed=true] i{filter:none;opacity:1}
+@media(max-width:350px){.sets i{display:none}}
+#screen:has(.sets)~#toast{top:calc(130px + var(--st))}
+
+/* มือถือสั่ง: ผลว่าใครจิบ */
+.outs{display:grid;gap:1px;margin-top:2px}.outs b{font-size:19px;line-height:1.45;font-weight:600;color:var(--g)}
+
 /* หน้าเกม */
 .turn{display:flex;align-items:center;justify-content:center;gap:12px;margin-top:10px;font-size:23px;min-height:50px}
 .turn b{font-size:27px;font-weight:700;line-height:1.4;color:var(--bg);background:var(--c);padding:3px 16px;border-radius:14px;white-space:nowrap}

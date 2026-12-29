@@ -5,17 +5,19 @@ export const MIN = 2, MAX = 12;
 export const data = {}; // เนื้อหาจากไฟล์ JSON
 
 const fresh = () => ({
-  sound: true, vibrate: true, fx: true, players: [], seq: 0, q20: true, // เปิดคำถาม 20+
+  sound: true, vibrate: true, fx: true, players: [], seq: 0, sets: ['basic', 'love'], // หมวดคำถามที่เปิดอยู่ ใช้ร่วมกันทั้ง 3 เกม
   turn: null, used: {}, deck: null, customCards: null,
   live: false, life: { rounds: 0 },
 });
 export const S = fresh();
 try { Object.assign(S, JSON.parse(localStorage.getItem(KEY)) || {}); } catch { /* ไม่มีที่เก็บก็เล่นได้ */ }
 S.players = S.players.filter(p => p.on); delete S.hits; delete S.byGame; S.life = { rounds: S.life?.rounds || 0 };
+export const SETS = [['basic', '😄', 'เบสิค'], ['love', '💘', 'ความสัมพันธ์'], ['spicy', '🔥', 'แซ่บ 20+']];
+S.sets = SETS.map(s => s[0]).filter(k => S.sets?.includes?.(k)); if (!S.sets.length) S.sets = ['basic', 'love']; delete S.q20;
 export function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* โหมดส่วนตัว */ } }
 
 export async function loadData() {
-  const names = ['config', 'games', 'cards', 'never', 'likely', 'truthdare', 'penalties', 'prompts'];
+  const names = ['config', 'games', 'cards', 'never', 'likely', 'truthdare', 'dare', 'penalties', 'prompts'];
   await Promise.all(names.map(async n => {
     for (let i = 0; ; i++) { // เน็ตร้านเหล้าไว้ใจไม่ได้ ลองซ้ำก่อนยอมแพ้
       try {
@@ -73,14 +75,15 @@ export const turnPlayer = () => { const p = byId(S.turn); return p?.on ? p : act
 export function advance() { S.turn = neighbour(turnPlayer().id, 1).id; save(); }
 
 // เนื้อหา: ไม่ซ้ำในวงเดียวกัน
+const inSet = q => !q.set || S.sets.includes(q.set);
 export function nextItem(key, filter = () => true) {
   const used = S.used[key] ??= [];
-  const pool = data[key].filter(q => (S.q20 || q.level !== '20+') && filter(q) && !used.includes(q.id));
+  const pool = data[key].filter(q => inSet(q) && filter(q) && !used.includes(q.id));
   if (!pool.length) return null;
   const q = any(pool); used.push(q.id); save(); return q;
 }
 export function recycle(key, filter = () => true) {
-  const ids = data[key].filter(filter).map(q => q.id);
+  const ids = data[key].filter(q => inSet(q) && filter(q)).map(q => q.id);
   S.used[key] = (S.used[key] || []).filter(id => !ids.includes(id)); save();
 }
 export function nextLoop(key, filter) { // หมดแล้ววนใหม่

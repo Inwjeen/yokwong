@@ -4,8 +4,10 @@ const F = "Mitr, 'Noto Sans Thai', sans-serif";
 export function canvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; }
 
 const seg = globalThis.Intl?.Segmenter ? new Intl.Segmenter('th', { granularity: 'word' }) : null;
+// คำทับศัพท์ที่ตัวตัดคำไม่รู้จัก ถ้าไม่บอกจะโดนหั่นกลางคำ
+const KEEP = /(แชต|สตอรี่|สติกเกอร์|อิโมจิ|วิดีโอคอล|เซลฟี่|ฟิลเตอร์|อินฟลูฯ|ซัมติง|แอคหลุม|แอคเคานต์|เผลอ|เมาท์|แคปชั่น|ไดเอต|โอเวอร์ไซซ์|อัปเดต|เดต|บอก|แบบ|เพลง|กูรู|รูมเมต|เทรนด์|โซเชียล|ลิสต์|ซีซั่น|ซีรีส์|โรแมนติก|สตาร์ต|โพสต์|โพสท่า|สโลว์โมชั่น|ไบโอ)/;
 function words(t) { // ตัดคำไทย แล้วไม่ให้ ๆ หรือเครื่องหมายปิดไปขึ้นบรรทัดใหม่
-  const raw = seg ? [...seg.segment(t)].map(s => s.segment) : t.split(/(\s)/), out = [];
+  const raw = seg ? t.split(KEEP).flatMap((p, i) => i % 2 ? [p] : [...seg.segment(p)].map(s => s.segment)) : t.split(/(\s)/), out = [];
   let open = false;
   for (const w of raw) {
     const n = out.length - 1, prev = out[n];
@@ -102,6 +104,13 @@ export function gameArt(g, id, ink = INK, bg = '#fff') {
   if (id === 'likely') { g.save(); g.scale(.86, .86); hand(-130, 90, .75, bg); hand(140, 90, -.75, bg); g.restore(); p(() => { g.moveTo(0, -210); g.lineTo(0, -160); g.moveTo(-80, -190); g.lineTo(-62, -146); g.moveTo(80, -190); g.lineTo(62, -146); }); }
   if (id === 'truth') { p(() => { g.arc(-92, -20, 116, .5, 2 * Math.PI + .1); g.lineTo(-18, 130); g.closePath(); }, bg); p(() => { g.moveTo(60, -210); g.lineTo(190, -210); g.lineTo(140, -70); g.lineTo(220, -70); g.lineTo(70, 200); g.lineTo(110, 20); g.lineTo(30, 20); g.closePath(); }, bg); g.fillStyle = ink; g.textAlign = 'center'; g.font = `700 150px ${F}`; g.fillText('?', -94, 34); }
   if (id === 'bomb') { p(() => { g.moveTo(64, -124); g.quadraticCurveTo(110, -230, 190, -180); }); p(() => g.arc(0, 40, 168, 0, 7), ink); g.save(); g.rotate(.5); p(() => g.roundRect(-40, -166, 80, 50, 10), ink); g.restore(); g.fillStyle = bg; g.beginPath(); g.arc(-58, 20, 26, 0, 7); g.arc(50, 20, 26, 0, 7); g.fill(); g.strokeStyle = bg; p(() => { g.moveTo(-50, 100); g.lineTo(-25, 80); g.lineTo(0, 100); g.lineTo(25, 80); g.lineTo(50, 100); }); g.strokeStyle = ink; p(() => { for (let a = 0; a < 6; a++) { const c = Math.cos(a), s = Math.sin(a); g.moveTo(205 + c * 22, -180 + s * 22); g.lineTo(205 + c * 48, -180 + s * 48); } }); }
+  if (id === 'dont') { // มือถือทำหน้ากวน แลบลิ้น
+    g.save(); g.rotate(-.12); p(() => g.roundRect(-112, -205, 224, 410, 40), ink); g.fillStyle = bg; g.beginPath(); g.roundRect(-92, -170, 184, 316, 16); g.fill();
+    g.beginPath(); g.arc(0, 174, 11, 0, 7); g.fill();
+    p(() => { g.moveTo(-58, -76); g.lineTo(-26, -58); g.lineTo(-58, -40); }); g.fillStyle = ink; g.beginPath(); g.arc(42, -58, 17, 0, 7); g.fill();
+    p(() => { g.moveTo(-6, 34); g.lineTo(-6, 74); g.arc(20, 74, 26, Math.PI, 0, true); g.lineTo(46, 28); }, bg); p(() => { g.moveTo(-54, 14); g.quadraticCurveTo(0, 56, 58, 14); }); g.restore();
+    p(() => { for (const s of [-1, 1]) for (const r of [178, 222]) { const a = s < 0 ? Math.PI : 0; g.moveTo(Math.cos(a - .32) * r, Math.sin(a - .32) * r); g.arc(0, 0, r, a - .32, a + .32); } });
+  }
   if (id === 'croc') {
     p(() => g.roundRect(-190, 60, 380, 130, 60), bg); p(() => { g.moveTo(-190, 0); g.quadraticCurveTo(-190, -110, -110, -110); g.lineTo(110, -110); g.quadraticCurveTo(190, -110, 190, 0); g.closePath(); }, bg);
     for (const s of [-1, 1]) { p(() => g.arc(s * 88, -140, 54, 0, 7), bg); g.fillStyle = ink; g.beginPath(); g.ellipse(s * 82, -138, 13, 26, 0, 0, 7); g.fill(); g.beginPath(); g.arc(s * 30, -48, 9, 0, 7); g.fill(); }
