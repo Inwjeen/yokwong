@@ -7,7 +7,7 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
 export const ease = { out: k => 1 - (1 - k) ** 3, inout: k => k < .5 ? 4 * k ** 3 : 1 - (-2 * k + 2) ** 3 / 2, back: k => 1 + 2.2 * (k - 1) ** 3 + 1.2 * (k - 1) ** 2, lin: k => k };
 
-let canvas, renderer, scene, camera, bar, table, W = 1, H = 1, time = 0, last = 0, odd = false;
+let canvas, renderer, scene, camera, bar, table, W = 1, H = 1, time = 0, last = 0, odd = false, tick = 0;
 let tweens = [], cards = [], shake = 0;
 const insets = { top: 0, bottom: 0, t: 0, b: 0 };
 const frameHooks = new Set();
@@ -40,7 +40,6 @@ export const relax = (ms = 450) => feel(CALM_MOOD, ms);
 const VIEWS = {
   bar: { t: V(0, 1.75, 0), dir: V(0, .05, 1), hw: 2.15, hh: 2.35 },
   home: { t: V(0, 1.7, 0), dir: V(0, .12, 1), hw: 2.2, hh: 2.7 },
-  podium: { t: V(0, 1.15, 0), dir: V(0, .06, 1), hw: 2.1, hh: 1.38 },
   table: { t: V(), dir: V(0, .9, .46), hw: 3.75, hh: 4.0 },
   bomb: { t: V(0, 1.15, 0), dir: V(0, .5, .87), hw: 1.7, hh: 1.62 },
   croc: { t: V(0, 1.3, .1), dir: V(0, .68, .73), hw: 1.75, hh: 2.12 },
@@ -52,7 +51,7 @@ let dist = 10; const look = V();
 export function view(name, ms = 650) {
   orbit.on = name === 'croc';
   const a = { t: cur.t.clone(), dir: cur.dir.clone(), hw: cur.hw, hh: cur.hh }, b = VIEWS[name];
-  bar.visible = name === 'bar' || name === 'home' || name === 'podium'; table.visible = !bar.visible;
+  bar.visible = name === 'bar' || name === 'home'; table.visible = !bar.visible;
   if (bar.visible !== (a.dir.y < .3)) ms = 1; // ข้ามฉาก: ตัดเลย
   tweens = tweens.filter(t => !t.view);
   tween(ms, k => { cur.t.lerpVectors(a.t, b.t, k); cur.dir.lerpVectors(a.dir, b.dir, k).normalize(); cur.hw = a.hw + (b.hw - a.hw) * k; cur.hh = a.hh + (b.hh - a.hh) * k; }, ease.inout, true);
@@ -64,21 +63,22 @@ export function turnTo(yaw, pitch) { goal.yaw = Math.max(-1.15, Math.min(1.15, y
 export const angle = () => ({ ...goal });
 const orbiting = () => orbit.on && Math.abs(goal.yaw - orbit.yaw) + Math.abs(goal.pitch - orbit.pitch) > .002;
 export function setInsets(top, bottom) { insets.top = top; insets.bottom = bottom; }
-function placeCamera() {
-  const k = .18; insets.t += (insets.top - insets.t) * k; insets.b += (insets.bottom - insets.b) * k;
+function placeCamera(dt) {
+  const f = dt * 60, k = 1 - .82 ** f, ko = 1 - .78 ** f; // ตามเวลา ไม่ใช่ตามจำนวนภาพ
+  insets.t += (insets.top - insets.t) * k; insets.b += (insets.bottom - insets.b) * k;
   const safe = Math.max(150, H - insets.t - insets.b);
   dist = Math.max(cur.hh * H / (safe * TAN), cur.hw / (TAN * W / H)) / mood.zoom;
   look.copy(cur.t); look.x += mood.x; look.z += mood.z;
   camDir.copy(cur.dir);
   if (orbit.on) {
-    orbit.yaw += (goal.yaw - orbit.yaw) * .22; orbit.pitch += (goal.pitch - orbit.pitch) * .22;
+    orbit.yaw += (goal.yaw - orbit.yaw) * ko; orbit.pitch += (goal.pitch - orbit.pitch) * ko;
     camDir.applyAxisAngle(side3.set(-1, 0, 0), orbit.pitch).applyAxisAngle(UP, orbit.yaw);
     look.z -= Math.max(0, orbit.pitch) * 1.9 + Math.abs(orbit.yaw) * .4; // ให้ทั้งหัวอยู่ในจอทุกมุม
   }
   camera.position.copy(look).addScaledVector(camDir, dist);
   if (mood.tremor) { camera.position.x += (Math.random() - .5) * mood.tremor; camera.position.y += (Math.random() - .5) * mood.tremor; }
   if (!calm && bar.visible) camera.position.x += Math.sin(time * .35) * .35;
-  if (shake > .002) { camera.position.x += (Math.random() - .5) * shake; camera.position.y += (Math.random() - .5) * shake; shake *= .9; }
+  if (shake > .002) { camera.position.x += (Math.random() - .5) * shake; camera.position.y += (Math.random() - .5) * shake; shake *= .9 ** f; }
   camera.up.set(0, cur.dir.y > .99 ? 0 : 1, cur.dir.y > .99 ? -1 : 0); camera.lookAt(look);
   camera.setViewOffset(W, H, 0, H / 2 - (insets.t + H - insets.b) / 2, W, H);
   camera.updateMatrixWorld();
@@ -150,7 +150,7 @@ export function showDeck(n = 52, max = 52) {
 
 // ---------- สับไพ่: ไพ่งอได้ ----------
 const GAP = .024, LIFT = .95, clamp = x => Math.max(0, Math.min(1, x)), soft = x => { x = clamp(x); return x * x * (3 - 2 * x); };
-let pack = [], packMats;
+let pack = [], riff; const MAXPACK = 30;
 function bendGeo() { // แบ่งไพ่เป็นแถบตามแนวกว้าง เพื่อให้งอได้และยังมีมุมมน
   const w = KW / 2, h = KH / 2, r = .13, xs = [], pos = [], uv = [], nor = [], t = KT / 2;
   for (let i = 0; i <= 4; i++) xs.push(-w + r - r * Math.cos(i / 4 * Math.PI / 2));
@@ -164,26 +164,28 @@ function bendGeo() { // แบ่งไพ่เป็นแถบตามแ�
   strips((x, X, y, Y) => { quad([x, y, t], [X, Y, t], [X, Y, -t], [x, y, -t], [0, 1, 0]); quad([x, -y, -t], [X, -Y, -t], [X, -Y, t], [x, -y, t], [0, -1, 0]); });
   const e = hy(w); quad([w, -e, -t], [w, e, -t], [w, e, t], [w, -e, t], [1, 0, 0]); quad([-w, -e, t], [-w, e, t], [-w, e, -t], [-w, -e, -t], [-1, 0, 0]);
   const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
-  g.addGroup(0, top, 0); g.addGroup(top, pos.length / 3 - top, 1); g.userData = { base: Float32Array.from(pos), top }; return g;
+  g.addGroup(0, top, 0); g.addGroup(top, pos.length / 3 - top, 1); return g;
+}
+/** ไพ่ทั้งสำรับวาดรวดเดียว การ์ดจอเป็นคนงอไพ่: bend = (lift, dir, arch) ของแต่ละใบ */
+function makeRiff() {
+  const g = bendGeo(); g.setAttribute('bend', new T.InstancedBufferAttribute(new Float32Array(MAXPACK * 3), 3));
+  const KWs = KW.toFixed(4), head = 'attribute vec3 bend;\n#include <common>', uv = `float bu = bend.y * position.x / ${KWs} + .5, bv = 2. * bu - 1.;`;
+  const move = `#include <begin_vertex>\n{ ${uv} transformed.x = position.x * (1. - .2 * bend.z) - bend.y * .28 * bend.x * bend.x * bu * bu * bu; transformed.z += bend.x * bu * bu + bend.z * (1. - bv * bv); }`;
+  const tilt = `#include <beginnormal_vertex>\nif (normal.z > .5) { ${uv} objectNormal = normalize(vec3(-bend.y * (2. * bend.x * bu - 4. * bend.z * bv) / ${KWs}, 0., 1.)); }`;
+  const bendy = (m, lit) => { m.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <common>', head).replace('#include <begin_vertex>', move); if (lit) s.vertexShader = s.vertexShader.replace('#include <beginnormal_vertex>', tilt); }; m.customProgramCacheKey = () => 'bend' + lit; return m; };
+  riff = new T.InstancedMesh(g, [bendy(new T.MeshLambertMaterial({ map: backTex, emissive: '#fff', emissiveMap: backTex, emissiveIntensity: .4 }), 1), bendy(new T.MeshLambertMaterial({ color: '#f7ffe8', emissive: '#f7ffe8', emissiveIntensity: .25 }), 1)], MAXPACK);
+  riff.customDepthMaterial = bendy(new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking }), 0);
+  riff.castShadow = true; riff.frustumCulled = false; riff.visible = false; table.add(riff);
 }
 /** วางไพ่หนึ่งใบ lift = ยกขอบด้านใน (dir คือด้านไหน) arch = โก่งเป็นสะพาน */
-function put(m, x, y, { lift = 0, dir = 1, arch = 0, z = 0, turn = 0 } = {}) {
-  m.position.set(x, y + KT / 2, z); m.rotation.set(-Math.PI / 2, 0, turn);
-  const key = lift || arch ? 1 : 0; if (!key && !m.userData.bent) return; m.userData.bent = key;
-  const { base, top } = m.geometry.userData, P = m.geometry.attributes.position, N = m.geometry.attributes.normal, a = P.array, n = N.array;
-  for (let i = 0; i < base.length; i += 3) {
-    const bx = base[i], u = dir * bx / KW + .5, v = 2 * u - 1;
-    a[i] = bx * (1 - .2 * arch) - dir * .28 * lift * lift * u * u * u; a[i + 2] = base[i + 2] + lift * u * u + arch * (1 - v * v);
-    if (i < top * 3) { const d = dir * (2 * lift * u - 4 * arch * v) / KW, q = Math.hypot(d, 1); n[i] = -d / q; n[i + 2] = 1 / q; }
-  }
-  P.needsUpdate = N.needsUpdate = true;
+function put(i, x, y, { lift = 0, dir = 1, arch = 0, z = 0, turn = 0 } = {}) {
+  mtx.compose(tmp.set(x, y + KT / 2, z), bq.setFromEuler(eu.set(-Math.PI / 2, 0, turn)), bs.setScalar(1)); riff.setMatrixAt(i, mtx); riff.instanceMatrix.needsUpdate = true;
+  const b = riff.geometry.attributes.bend; b.setXYZ(i, lift, dir, arch); b.needsUpdate = true;
 }
-export function dropPack() { pack.forEach(m => { table.remove(m); m.geometry.dispose(); }); pack = []; }
+export function dropPack() { pack = []; if (riff) riff.visible = false; }
 export function makePack(left) {
-  dropPack(); deck.visible = false;
-  packMats ||= [new T.MeshLambertMaterial({ map: backTex, emissive: '#fff', emissiveMap: backTex, emissiveIntensity: .4 }), new T.MeshLambertMaterial({ color: '#f7ffe8', emissive: '#f7ffe8', emissiveIntensity: .25 })];
-  const n = Math.max(6, Math.round(left * 30 / 52));
-  for (let i = 0; i < n; i++) { const m = new T.Mesh(bendGeo(), packMats); m.castShadow = true; m.frustumCulled = false; table.add(m); pack.push(m); put(m, 0, i * GAP); }
+  deck.visible = false; const n = Math.min(MAXPACK, Math.max(6, Math.round(left * 30 / 52)));
+  pack = Array.from({ length: n }, (_, i) => i); riff.count = n; riff.visible = true; pack.forEach(i => put(i, 0, i * GAP));
 }
 /** กรีดไพ่ grip = { held, p } ให้นิ้วคุมว่าปล่อยไพ่ไปถึงไหน ไม่มี grip = กรีดเอง */
 export async function riffle(grip, onTick, onBridge) {
@@ -283,9 +285,25 @@ function lip(s, k = 1) {
 }
 function jawShape(k) { const s = new T.Shape(); for (let i = 0; i <= 60; i++) { const [x, z] = lip(i / 60, k); s[i ? 'lineTo' : 'moveTo'](x, -z); } s.lineTo(1.12 * k, -HINGE); s.lineTo(-1.12 * k, -HINGE); s.closePath(); return s; }
 function slab(k, depth, mat, y, bevel = .1) { const g = new T.ExtrudeGeometry(jawShape(k), { depth, bevelEnabled: bevel > 0, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 4, curveSegments: 8 }); g.rotateX(-Math.PI / 2); const m = new T.Mesh(g, mat); m.position.y = y; m.castShadow = m.receiveShadow = true; return m; }
+/** รวมชิ้นที่ไม่ขยับและวัสดุเดียวกันเป็นชิ้นเดียว หน้าตาเหมือนเดิมแต่สั่งวาดน้อยลง */
+function fuse(root, keep) {
+  root.updateMatrixWorld(true); const inv = root.matrixWorld.clone().invert(), sets = new Map();
+  (function walk(o) { for (const k of o.children) { if (keep.includes(k)) continue; if (k.isMesh) { const id = [k.material.uuid, k.castShadow, k.receiveShadow].join(); sets.set(id, [...sets.get(id) || [], k]); } walk(k); } })(root);
+  for (const list of sets.values()) {
+    if (list.length < 2) continue; const pos = [], nor = [], idx = [];
+    for (const m of list) {
+      const g = m.geometry.clone().applyMatrix4(inv.clone().multiply(m.matrixWorld)), at = pos.length / 3, { position: P, normal: N } = g.attributes;
+      for (const v of P.array) pos.push(v); for (const v of N.array) nor.push(v);
+      if (g.index) for (const v of g.index.array) idx.push(v + at); else for (let i = 0; i < P.count; i++) idx.push(i + at);
+      m.parent.remove(m);
+    }
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(nor, 3)); g.setIndex(idx);
+    const m = new T.Mesh(g, list[0].material); m.castShadow = list[0].castShadow; m.receiveShadow = list[0].receiveShadow; root.add(m);
+  }
+}
 function makeCroc() {
   const g = new T.Group(), skin = std({ color: '#62c93a', roughness: .5, envMapIntensity: .6 }), scale = std({ color: '#3f9a2c', roughness: .55, envMapIntensity: .5 }), gum = std({ color: '#ff7a9c', roughness: .4, envMapIntensity: .5 }), throat = std({ color: '#a3214b', roughness: .6, envMapIntensity: .3 }), ink = new T.MeshBasicMaterial({ color: D.INK });
-  const ball = (r, mat, x, y, z, sx = 1, sy = 1, sz = 1) => { const m = new T.Mesh(new T.SphereGeometry(r, 28, 20), mat); m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.castShadow = true; return m; };
+  const ball = (r, mat, x, y, z, sx = 1, sy = 1, sz = 1) => { const m = new T.Mesh(r < .2 ? new T.SphereGeometry(r, 14, 10) : new T.SphereGeometry(r, 28, 20), mat); m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.castShadow = true; return m; };
   const gumLine = y => { const pts = []; for (let i = 0; i <= 40; i++) { const [x, z] = lip(i / 40, .86); pts.push(V(x, y, z)); } const m = new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(pts), 80, .17, 12), gum); m.receiveShadow = true; return m; };
   const toothGeo = new T.LatheGeometry([[.145, 0], [.142, .12], [.128, .24], [.1, .33], [.055, .395], [0, .42]].map(p => new T.Vector2(...p)), 20);
   // ปากล่าง
@@ -311,7 +329,8 @@ function makeCroc() {
     const lid = new T.Mesh(new T.SphereGeometry(.4, 28, 14, 0, Math.PI * 2, 0, Math.PI / 2), scale); lid.position.set(0, .03, .06); lids.push(lid); e.add(white, pupil, lid); up.add(e);
   }
   for (let i = 0; i < 6; i++) up.add(ball(.1, scale, (i % 2 ? .3 : -.3) * (1 - i * .08), .55, -.1 + i * .16, 1, .6, 1));
-  crocGlow = glow('#ff3d8f', 6, .2); crocGlow.position.set(0, 1.2, -2.4); g.add(jaw, crocGlow); return g;
+  crocGlow = glow('#ff3d8f', 6, .2); crocGlow.position.set(0, 1.2, -2.4); g.add(jaw, crocGlow);
+  fuse(up, lids); fuse(g, [jaw, ...teeth]); return g;
 }
 /** down = ฟันที่กดไปแล้ว, heat 0-1 = ใกล้โดนแค่ไหน (ปากค่อยๆ หุบ ตาหรี่) */
 export function showCroc(down, heat = 0) {
@@ -367,8 +386,8 @@ export function barProps({ glassesOn = false, signOn = false }) { glasses.visibl
 
 // ---------- พัดการ์ดเกม ----------
 let fan = [], fanPos = 0;
-export function makeFan(canvases, backs) {
-  if (!fan.length) fan = canvases.map((c, i) => { const m = cardMesh(tex(c), tex(backs[i])); m.userData.i = i; bar.add(m); return m; });
+export function makeFan(faces) { // หลังการ์ดลายเดียวกันทุกใบ ตอนสับจะได้เดาไม่ออก
+  if (!fan.length) fan = faces().map((c, i) => { const m = cardMesh(tex(c)); m.userData.i = i; bar.add(m); return m; });
   return fan;
 }
 export function showFan(on) { fan.forEach(m => { m.visible = on; }); }
@@ -377,6 +396,32 @@ export function setFan(p, open = 1) {
   fan.forEach((m, i) => { const n = fan.length, o = ((((i - p + n / 2) % n) + n) % n - n / 2) * open, a = Math.abs(o), f = Math.max(0, 1 - a), R = 5.2, th = o * .185; m.position.set(Math.sin(th) * R, 1.62 + Math.cos(th) * R - R + f * .22, .9 - a * .17); m.rotation.set(0, -o * .1, -th * 1.05); m.scale.setScalar(1.05 + f * .5); m.visible = a < 3.2 || open !== 1; });
 }
 export const fanAt = () => fanPos;
+/** หลังเปิดใบ w แล้ว กางใบอื่นกลับออกมาข้างหลัง */
+export async function openFan(w) {
+  const c = fan[w], p = c.position.clone(), q = p.clone();
+  await tween(320, k => { setFan(w, k); q.copy(c.position); c.position.lerpVectors(p, q, k); });
+}
+/** สุ่มเกม: คว่ำ รวบกอง สับ แล้วเปิดใบ w ใช้การ์ดเดิม 8 ใบ แค่เลื่อนกับพลิก */
+export async function drawFan(w, { onGather, onMix, onRise, onFlip }) {
+  const Y = 1.72, Z = .62, n = fan.length; let order = fan.map((_, i) => i);
+  const from = fan.map(m => ({ x: m.position.x, y: m.position.y, z: m.position.z, r: m.rotation.z, s: m.scale.x })), tilt = fan.map((_, i) => ((i * 5) % n - n / 2) * .016);
+  const slot = i => Z + order.indexOf(i) * .035;
+  fan.forEach(m => { m.visible = true; }); onGather();
+  await tween(380, k => fan.forEach((m, i) => { const a = from[i], l = (p, q) => p + (q - p) * k; m.position.set(l(a.x, 0), l(a.y, Y), l(a.z, slot(i))); m.rotation.set(0, Math.PI * k, l(a.r, tilt[i])); m.scale.setScalar(l(a.s, 1.3)); }), ease.inout);
+  for (let r = 0; r < 4; r++) { // แยกสองฝั่งแล้วสอดสลับกลับเข้ากอง
+    const next = order.map((_, i) => order[i % 2 ? (i >> 1) : (i >> 1) + n / 2]), side = i => (next.indexOf(i) % 2 ? 1 : -1) * (r % 2 ? -1 : 1), z0 = fan.map((_, i) => slot(i));
+    order = next; const z1 = fan.map((_, i) => slot(i)); onMix(r);
+    await tween(250, (_, t) => { const s = Math.sin(t * Math.PI); fan.forEach((m, i) => { m.position.set(side(i) * s * .62, Y + side(i) * s * .07, z0[i] + (z1[i] - z0[i]) * t); m.rotation.z = tilt[i] - side(i) * s * .13; }); }, ease.lin);
+  }
+  const c = fan[w], z = c.position.z; onRise();
+  await tween(260, k => { c.position.set(0, Y + .75 * k, z); c.rotation.z = tilt[w] * (1 - k); }, ease.out); // ดึงขึ้นจากกอง
+  onFlip();
+  await tween(600, (_, t) => { // กองตกลงไปก่อน แล้วใบที่ได้ค่อยพลิก จะได้ไม่ทะลุกัน
+    const d = Math.min(1, t / .5), k = ease.inout(clamp((t - .3) / .7));
+    fan.forEach((m, i) => { if (i !== w) { m.position.y = Y - 7 * d * d; m.visible = d < 1; } });
+    c.position.set(0, Y + .75 * (1 - k), z + (1.15 - z) * k); c.rotation.y = Math.PI * (1 - k); c.scale.setScalar(1.3 + .25 * k + Math.sin(k * Math.PI) * .06);
+  }, ease.lin);
+}
 
 // ---------- นิ้ว ----------
 const pucks = new Map();
@@ -393,21 +438,6 @@ export function lightPuck(id) { for (const [k, g] of pucks) g.children[2].materi
 export function choosePuck(id) {
   const w = pucks.get(id); burst(w.position.clone().setY(.4), 70, 6, ['#' + w.children[0].material.color.getHexString(), '#fff']); jolt(.6);
   return tween(700, k => { for (const [i, g] of pucks) g.scale.setScalar(i === id ? 1 + k * .7 : Math.max(.01, 1 - k)); }, ease.back);
-}
-
-// ---------- กองฝาขวดสรุปผล ----------
-let podium;
-export function showPodium(list) { // [{n,color}] เรียง 2 1 3
-  if (podium) bar.remove(podium); podium = null; if (!list) return;
-  podium = new T.Group(); const s = new T.Shape(); for (let k = 0; k <= 84; k++) { const a = k / 84 * Math.PI * 2, r = .5 + (k % 4 < 2 ? .025 : -.025); s[k ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r); }
-  const geo = new T.ExtrudeGeometry(s, { depth: .12, bevelEnabled: true, bevelSize: .04, bevelThickness: .03, bevelSegments: 2 }); geo.rotateX(-Math.PI / 2);
-  const max = Math.max(...list.map(p => p.n), 1), step = .19;
-  list.forEach((p, i) => {
-    const cnt = p.n ? Math.max(1, Math.round(p.n / max * 11)) : 0, x = (i - (list.length - 1) / 2) * 1.35;
-    for (let k = 0; k < cnt; k++) { const m = new T.Mesh(geo, std({ color: p.color, metalness: .35, roughness: .35, emissive: p.color, emissiveIntensity: .25 })); m.castShadow = true; m.position.set(x + (Math.random() - .5) * .07, 9, .4); m.rotation.y = Math.random() * 6; podium.add(m); const y = k * step + .03; wait(150 + k * 70 + i * 90).then(() => tween(420, q => { m.position.y = 5 + (y - 5) * q; }, q => q * q)); }
-    p.top = V(x, cnt * step + .25, .4);
-  });
-  bar.add(podium);
 }
 
 // ---------- เศษกระจาย ----------
@@ -428,8 +458,8 @@ function moveBits(dt) {
 export async function init(cv, name) {
   canvas = cv; await D.ready();
   renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); renderer.toneMapping = T.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.15;
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap;
+  const top2 = Math.min(devicePixelRatio || 1, 2); sharp.list = [top2, 1.5, 1.2, 1].filter((v, i) => !i || v < top2); renderer.setPixelRatio(top2); renderer.toneMapping = T.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.15;
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false; renderer.debug.checkShaderErrors = false;
   scene = new T.Scene(); scene.background = new T.Color(D.INK); camera = new T.PerspectiveCamera(FOV, 1, .1, 80);
   // แสงสะท้อนจากหลอดนีออนจำลอง
   const env = new T.Scene(); for (const [c, x, y, z, w, h] of [['#ff3d8f', -4, 3, 2, 1, 7], ['#2dffb3', 4, 2, 2, 1, 7], ['#fff', 0, 6, 0, 5, 1.2], ['#d9ff3d', 0, 1, 6, 6, .4]]) { const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ color: new T.Color(c).multiplyScalar(5), side: T.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 0, 0); env.add(m); }
@@ -446,7 +476,7 @@ export async function init(cv, name) {
   ring(1.012, .045, '#ff3d8f', -.03); ring(1.05, .03, '#2dffb3', -.26);
   const under = new T.Mesh(new T.PlaneGeometry(15, 19), new T.MeshBasicMaterial({ map: dotTex, color: '#7a1d48', transparent: true, blending: T.AdditiveBlending, depthWrite: false })); under.rotation.x = -Math.PI / 2; under.position.y = -1.2; table.add(under);
   deck = new T.Group(); const db = new T.Mesh(bodyGeo, std({ color: '#f7ffe8', roughness: .8 })); db.castShadow = true; deck.add(db, new T.Mesh(faceGeo, flat(backTex))); deck.rotation.x = -Math.PI / 2; table.add(deck);
-  bottle = makeBottle(); bomb = makeBomb(); croc = makeCroc(); table.add(bottle, bomb, croc);
+  bottle = makeBottle(); bomb = makeBomb(); croc = makeCroc(); table.add(bottle, bomb, croc); makeRiff();
   // บาร์
   bar = new T.Group();
   const wall = new T.Mesh(new T.PlaneGeometry(13, 13), flat(tex(D.brick('#ff3d8f', '#12a878')))); wall.position.set(0, 2.7, -2.4); bar.add(wall);
@@ -460,26 +490,53 @@ export async function init(cv, name) {
   sign.position.set(0, 2.95, -.6); bar.add(sign);
   glasses = makeGlasses(); bar.add(glasses);
   bits = new T.InstancedMesh(new T.BoxGeometry(1, 1, .3), new T.MeshBasicMaterial({ toneMapped: false }), 160); bits.count = 0; bits.frustumCulled = false; bits.setColorAt(0, col.set('#fff'));
-  scene.add(table, bar, bits); reset(); view('home', 1); insets.t = insets.top; insets.b = insets.bottom;
-  resize(); addEventListener('resize', resize); requestAnimationFrame(frame);
+  scene.add(table, bar, bits); resize(); reset(); view('home', 1); insets.t = insets.top; insets.b = insets.bottom;
+  addEventListener('resize', resize); requestAnimationFrame(frame);
+}
+let warmNext = false;
+/** เตรียมฉากของทุกเกมอยู่เบื้องหลังหลังหน้าแรกขึ้นแล้ว จะได้ไม่สะดุดตอนเข้าเกมครั้งแรก และไม่ต้องรอที่หน้าโหลด */
+export async function prepare() { try { await renderer.compileAsync(scene, camera); warmNext = true; } catch { /* เตรียมไม่ได้ก็เตรียมตอนเข้าเกมแทน */ } }
+/** วาดทุกอย่างหนึ่งครั้งในมุมจอ 2 พิกเซล */
+function warm() {
+  const old = []; scene.traverse(o => { old.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; });
+  bits.count = riff.count = 1; renderer.shadowMap.needsUpdate = true; renderer.setScissorTest(true); renderer.setScissor(0, 0, 2, 2); renderer.render(scene, camera);
+  renderer.setScissorTest(false); bits.count = 0; old.forEach(([o, v, f]) => { o.visible = v; o.frustumCulled = f; });
 }
 /** ซ่อนของประกอบทุกชิ้น ก่อนจัดฉากใหม่ */
-export function reset() { sweep = null; deck.visible = bottle.visible = bomb.visible = croc.visible = glasses.visible = sign.visible = false; clearCards(); clearPucks(); dropPack(); showFan(false); showPodium(null); stillMood(); }
+export function reset() { sweep = null; deck.visible = bottle.visible = bomb.visible = croc.visible = glasses.visible = sign.visible = false; clearCards(); clearPucks(); dropPack(); showFan(false); stillMood(); }
 function resize() { const r = canvas.parentElement.getBoundingClientRect(); W = r.width || innerWidth; H = r.height || innerHeight; renderer.setSize(W, H, false); camera.aspect = W / H; camera.updateProjectionMatrix(); }
 export { resize };
 /** วาดภาพแรกทันที ไม่รอรอบเฟรม */
-export function snap() { insets.t = insets.top; insets.b = insets.bottom; step(.02); step(.02); }
+export function snap() { insets.t = insets.top; insets.b = insets.bottom; tick = -1; step(.02); tick = -1; step(.02); }
+const settling = () => Math.abs(insets.top - insets.t) + Math.abs(insets.bottom - insets.b) > .5;
+/** มีอะไรขยับให้เห็นอยู่ไหม ถ้ามีต้องวาดเต็มจังหวะเสมอ ห้ามสลับไปมา ไม่งั้นตาเห็นเป็นกระตุก */
+const moving = () => tweens.length || live.length || shake > .01 || mood.tremor || cards.length || pucks.size || bar.visible || croc.visible || bomb.visible || orbiting() || settling();
 function frame(now) {
   requestAnimationFrame(frame); if (document.hidden) { last = now; return; }
-  const busy = tweens.length || live.length || shake > .01 || mood.tremor || orbiting() || sweeping(); odd = !odd; if (!busy && odd) return; // พักเครื่องตอนไม่มีอะไรขยับ
-  step(Math.min(.1, (now - last) / 1000)); last = now;
+  const gap = now - last; if (gap < 10) return; // จอ 120 Hz วาดทุกสองรอบ = 60 คงที่
+  const go = moving(); odd = !odd; if (!go && odd) return; // โต๊ะนิ่งสนิทค่อยพักเครื่อง
+  last = now; if (go) watch(gap);
+  if (warmNext && bar.visible && !tweens.length) { warmNext = false; warm(); }
+  step(Math.min(.05, gap / 1000));
+}
+/** เครื่องไหนวาดไม่ทัน ค่อยๆ ลดความคม ถ้าลดสุดแล้วไม่ช่วย (เช่นโหมดประหยัดแบตล็อกไว้) คืนค่าเดิม */
+const sharp = { list: [], i: 0, base: 0, done: false, gaps: [] };
+function watch(gap) {
+  if (sharp.done || gap > 250) return; sharp.gaps.push(gap); if (sharp.gaps.length < 45) return;
+  const mid = sharp.gaps.sort((a, b) => a - b)[22]; sharp.gaps = [];
+  if (mid <= 21) { sharp.base = 0; return; }
+  sharp.base ||= mid;
+  if (sharp.i < sharp.list.length - 1) sharp.i++; else { sharp.done = true; if (mid > sharp.base * .85) sharp.i = 0; }
+  renderer.setPixelRatio(sharp.list[sharp.i]);
 }
 export function step(dt) {
-  time += dt;
-  for (const t of [...tweens]) { if (!tweens.includes(t)) continue; t.t += dt * 1000 * (t.rush && t.hurry && t.t < t.rush ? 4 : 1); const k = Math.min(1, t.t / t.ms); const end = t.fn(t.e(k), k, dt); if (k === 1 || end === true) { tweens = tweens.filter(o => o !== t); t.res(); } }
+  time += dt; const solid = tweens.length || orbiting();
+  for (const t of [...tweens]) { if (!tweens.includes(t)) continue; t.t += (t.t ? dt : Math.min(dt, .017)) * 1000 * (t.rush && t.hurry && t.t < t.rush ? 4 : 1); const k = Math.min(1, t.t / t.ms); const end = t.fn(t.e(k), k, dt); if (k === 1 || end === true) { tweens = tweens.filter(o => o !== t); t.res(); } }
   if (sign.visible) sign.children[3].material.opacity = Math.sin(time * 1.7) > .985 ? .45 : 1;
   if (spark && bomb.visible) { spark.scale.setScalar(.7 + Math.random() * .5); if (!calm) bomb.rotation.z = Math.sin(time * 2) * .03; }
   moveSweep(dt);
   if (croc.visible) jaw.rotation.x = -(OPEN + (orbit.on ? orbit.pitch * .9 : 0)) * gape - (calm ? 0 : Math.sin(time * 1.9) * .018 * gape);
-  moveBits(dt); placeCamera(); placeCards(); frameHooks.forEach(f => f(dt)); renderer.render(scene, camera);
+  moveBits(dt); placeCamera(dt); placeCards(); frameHooks.forEach(f => f(dt));
+  if (solid || cards.length || ++tick % 4 === 0) renderer.shadowMap.needsUpdate = true; // เงาวาดใหม่เฉพาะตอนมีของขยับ
+  renderer.render(scene, camera);
 }

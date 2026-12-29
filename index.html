@@ -2,13 +2,13 @@
 <html lang="th">
 <head>
 <meta charset="utf-8">
-<title>โดนยกวง</title>
-<meta name="claude:search" content="เว็บรวมเกมวงเหล้าและเกมไพ่ 8 เกมสำหรับเล่นกับเพื่อนด้วยมือถือเครื่องเดียว มีไพ่วงเหล้า หมุนขวด ฉันไม่เคย ใครน่าจะ จริงหรือกล้า เลขระเบิด นิ้วจิ้ม และจระเข้งับ สำหรับคนอายุ 20 ปีขึ้นไป ฉาก 3D สไตล์บาร์นีออนพื้นมืด คล้าย King's Cup, Truth or Dare, Never Have I Ever party game">
+<title>ชนแก้ว</title>
+<meta name="claude:search" content="เว็บรวมเกมปาร์ตี้และเกมไพ่ 8 เกมสำหรับเล่นกับเพื่อนด้วยมือถือเครื่องเดียว มีไพ่ชนแก้ว หมุนขวด ฉันไม่เคย ใครน่าจะ จริงหรือกล้า เลขระเบิด นิ้วจิ้ม และจระเข้งับ สำหรับคนอายุ 20 ปีขึ้นไป ฉาก 3D สไตล์บาร์นีออนพื้นมืด คล้าย King's Cup, Truth or Dare, Never Have I Ever party game">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="description" content="เกมวงเหล้า 8 เกม ในมือถือเครื่องเดียว เปิดแล้วเล่นได้เลย">
+<meta name="description" content="เกมปาร์ตี้ 8 เกม ในมือถือเครื่องเดียว เปิดแล้วเล่นได้เลย">
 <meta property="og:type" content="website">
-<meta property="og:title" content="โดนยกวง">
-<meta property="og:description" content="เกมวงเหล้า 8 เกม ในมือถือเครื่องเดียว เปิดแล้วเล่นได้เลย สำหรับอายุ 20 ปีขึ้นไป">
+<meta property="og:title" content="ชนแก้ว">
+<meta property="og:description" content="เกมปาร์ตี้ 8 เกม ในมือถือเครื่องเดียว เปิดแล้วเล่นได้เลย สำหรับอายุ 20 ปีขึ้นไป">
 <meta name="theme-color" content="#07120f">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -26,8 +26,28 @@
   <button id="mute" type="button" aria-label="ปิดเสียง"></button>
   <div id="toast" role="status"></div>
   <div id="live" class="sr" aria-live="assertive"></div>
-  <div id="boot"><strong>โดนยกวง</strong><p>กำลังเช็ดโต๊ะรอ</p><button type="button" class="big" hidden onclick="location.reload()">ลองใหม่</button></div>
+  <div id="boot"><strong>ชนแก้ว</strong><p>กำลังเช็ดโต๊ะรอ</p><button type="button" class="big" hidden onclick="bootRetry()">ลองใหม่</button></div>
 </div>
+<script>
+// หน้าโหลดต้องไม่ค้างเงียบๆ: ไฟล์พังหรือเก่าใหม่ปนกันจะโหลดชุดใหม่ให้เองหนึ่งครั้ง ถ้ายังไม่ได้ค่อยขึ้นปุ่ม
+(() => {
+  const own = ['main', 'ui', 'games', 'stage', 'draw', 'audio', 'store', 'three'].map(f => `js/${f}.js`).concat('css/app.css'), boot = () => document.getElementById('boot');
+  let busy = false;
+  window.bootRetry = async () => { if (busy) return; busy = true; say('กำลังโหลดใหม่', false); await Promise.race([Promise.allSettled(own.map(u => fetch(u, { cache: 'reload' }))), new Promise(r => setTimeout(r, 8000))]); location.reload(); };
+  const say = (t, btn) => { const b = boot(); if (!b) return; b.querySelector('p').textContent = t; b.querySelector('button').hidden = !btn; };
+  if (location.protocol === 'file:') { // ดับเบิลคลิกเปิดจากเครื่อง: เบราว์เซอร์ไม่ให้โหลดโค้ดแยกไฟล์ ใช้ตัวรวมไฟล์เดียวแทน
+    window.bootRetry = () => location.reload();
+    const f = document.createElement('script'); f.src = 'js/file.js'; f.onerror = () => say('หาไฟล์ไม่เจอ แตกไฟล์ zip ให้ครบก่อน แล้วเปิด index.html ในโฟลเดอร์นั้น', false); document.head.append(f);
+    setTimeout(() => { if (boot()) say('โหลดนานกว่าปกติ ต้องต่อเน็ตตอนเปิด', true); }, 10000); return;
+  }
+  addEventListener('error', e => {
+    if (!boot() || (e.target !== window && e.target.tagName !== 'SCRIPT')) return;
+    let first = false; try { first = !sessionStorage.bootTried; sessionStorage.bootTried = 1; } catch { /* เก็บไม่ได้ ใช้ปุ่มแทน */ }
+    first ? bootRetry() : say('โหลดไม่สำเร็จ เช็กเน็ตแล้วลองใหม่', true);
+  }, true);
+  setTimeout(() => { if (boot() && !busy) say('โหลดนานกว่าปกติ รออีกนิดหรือลองใหม่', true); }, 10000);
+})();
+</script>
 <script type="module" src="js/main.js"></script>
 </body>
 </html>

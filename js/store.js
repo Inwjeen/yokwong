@@ -5,16 +5,17 @@ export const MIN = 2, MAX = 12;
 export const data = {}; // เนื้อหาจากไฟล์ JSON
 
 const fresh = () => ({
-  sound: true, vibrate: true, fx: true, players: [], seq: 0, ok20: false, q20: true, // ok20 = วงนี้ยืนยันอายุแล้ว, q20 = เปิดคำถาม 20+
-  turn: null, used: {}, hits: {}, byGame: {}, deck: null, customCards: null,
-  live: false, life: { rounds: 0, hits: 0, names: {} },
+  sound: true, vibrate: true, fx: true, players: [], seq: 0, q20: true, // เปิดคำถาม 20+
+  turn: null, used: {}, deck: null, customCards: null,
+  live: false, life: { rounds: 0 },
 });
 export const S = fresh();
 try { Object.assign(S, JSON.parse(localStorage.getItem(KEY)) || {}); } catch { /* ไม่มีที่เก็บก็เล่นได้ */ }
+S.players = S.players.filter(p => p.on); delete S.hits; delete S.byGame; S.life = { rounds: S.life?.rounds || 0 };
 export function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* โหมดส่วนตัว */ } }
 
 export async function loadData() {
-  const names = ['config', 'games', 'cards', 'never', 'likely', 'truthdare', 'missions', 'penalties', 'prompts'];
+  const names = ['config', 'games', 'cards', 'never', 'likely', 'truthdare', 'penalties', 'prompts'];
   await Promise.all(names.map(async n => {
     for (let i = 0; ; i++) { // เน็ตร้านเหล้าไว้ใจไม่ได้ ลองซ้ำก่อนยอมแพ้
       try {
@@ -47,20 +48,15 @@ export function addPlayer(name) {
   if (!name) return 'พิมพ์ชื่อก่อนนะ';
   if (active().length >= MAX) return `วงเต็มแล้ว ได้สูงสุด ${MAX} คน`;
   if (active().some(p => p.name === name)) return `มี ${name} แล้ว เติมอะไรต่อท้ายหน่อย`;
-  const back = S.players.find(p => !p.on && p.name === name);
-  if (back) { back.on = true; S.players.splice(S.players.indexOf(back), 1); S.players.push(back); }
-  else {
-    const taken = active().map(p => p.color);
-    S.players.push({ id: 'p' + (++S.seq), name, on: true, color: COLORS.find(c => !taken.includes(c)) || COLORS[0] });
-  }
+  const taken = active().map(p => p.color);
+  S.players.push({ id: 'p' + (++S.seq), name, on: true, color: COLORS.find(c => !taken.includes(c)) || COLORS[0] });
   S.turn ??= active()[0].id;
   save(); return null;
 }
 export function removePlayer(id) {
   if (S.turn === id) S.turn = neighbour(id, 1)?.id ?? null;
   if (S.deck?.asker === id) S.deck.asker = null;
-  const p = byId(id);
-  if (S.hits[id]) p.on = false; else S.players = S.players.filter(x => x.id !== id);
+  S.players = S.players.filter(x => x.id !== id);
   if (S.turn === id) S.turn = active()[0]?.id ?? null;
   save();
 }
@@ -87,24 +83,14 @@ export function recycle(key, filter = () => true) {
   const ids = data[key].filter(filter).map(q => q.id);
   S.used[key] = (S.used[key] || []).filter(id => !ids.includes(id)); save();
 }
-export function nextLoop(key, filter) { // ภารกิจ: หมดแล้ววนใหม่
+export function nextLoop(key, filter) { // หมดแล้ววนใหม่
   return nextItem(key, filter) || (recycle(key, filter), nextItem(key, filter));
 }
 export const cardRules = () => data.cards.map(c => ({ ...c, ...(S.customCards?.[c.rank] || {}) }));
 
-export function addHits(ids, game, sign = 1) {
-  for (const id of ids) {
-    S.hits[id] = Math.max(0, (S.hits[id] || 0) + sign);
-    const n = byId(id)?.name;
-    if (n) S.life.names[n] = Math.max(0, (S.life.names[n] || 0) + sign);
-  }
-  S.byGame[game] = Math.max(0, (S.byGame[game] || 0) + sign * ids.length);
-  S.life.hits = Math.max(0, S.life.hits + sign * ids.length);
-  save();
-}
 export function newCircle(keepNames) {
   S.players = keepNames ? active() : [];
-  Object.assign(S, { used: {}, hits: {}, byGame: {}, deck: null, ok20: false, live: false, turn: S.players[0]?.id ?? null });
+  Object.assign(S, { used: {}, deck: null, live: false, turn: S.players[0]?.id ?? null });
   save();
 }
 export function wipe() { const { sound, vibrate, fx } = S; Object.assign(S, fresh(), { sound, vibrate, fx }); save(); }

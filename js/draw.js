@@ -80,14 +80,14 @@ export function playingCard(i) {
   else court(g, rank, col);
   return c;
 }
-export function cardBack(col = '#ff3d8f', word = 'โดน') {
+export function cardBack(col = '#ff3d8f', word = 'ชนแก้ว') {
   const [c, g] = canvas(CW, CH); g.fillStyle = col; g.fillRect(0, 0, CW, CH);
   g.strokeStyle = INK; g.lineWidth = 9;
   g.save(); g.beginPath(); g.roundRect(38, 38, CW - 76, CH - 76, 34); g.stroke(); g.clip();
   g.globalAlpha = .9; g.lineWidth = 5;
   for (let y = 0; y < 13; y++) for (let x = 0; x < 9; x++) { const px = 20 + x * 76 + (y % 2) * 38, py = 18 + y * 72; g.beginPath(); for (let k = 0; k <= 42; k++) { const a = k / 42 * 2 * Math.PI, r = k % 2 ? 27 : 23; g.lineTo(px + Math.cos(a) * r, py + Math.sin(a) * r); } g.stroke(); }
   g.restore(); g.save(); g.translate(CW / 2, CH / 2); g.rotate(-.14); g.fillStyle = INK; g.beginPath(); g.ellipse(0, 0, 215, 150, 0, 0, 7); g.fill();
-  g.fillStyle = col; g.textAlign = 'center'; g.font = `700 150px ${F}`; g.fillText(word, 0, 52); g.restore();
+  g.fillStyle = col; g.textAlign = 'center'; let s = 150; do { g.font = `700 ${s}px ${F}`; s -= 4; } while (g.measureText(word).width > 350); g.fillText(word, 0, s * .4); g.restore();
   return c;
 }
 
@@ -165,4 +165,4 @@ export function tableTop() {
   return c;
 }
 export function glowDot() { const [c, g] = canvas(128, 128), r = g.createRadialGradient(64, 64, 0, 64, 64, 64); r.addColorStop(0, '#fff'); r.addColorStop(.25, 'rgba(255,255,255,.55)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 128, 128); return c; }
-export const ready = () => Promise.all([500, 600, 700].map(w => document.fonts.load(`${w} 40px Mitr`, 'กข A1'))).catch(() => {});
+export const ready = () => Promise.race([new Promise(r => setTimeout(r, 4000)), Promise.all([500, 600, 700].map(w => document.fonts.load(`${w} 40px Mitr`, 'กข A1'))).catch(() => {})]); // เน็ตช้าไม่รอฟอนต์เกิน 4 วินาที

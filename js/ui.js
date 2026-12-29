@@ -45,15 +45,6 @@ export function sheet(title, build, { closable = true, cls = '', label } = {}) {
 export function closeSheets() { open.splice(0).forEach(o => o.el.remove()); sync(); } // promise ค้างไว้เฉยๆ เกมที่รออยู่จบไปเอง
 export const hasSheet = () => open.length > 0;
 
-/** เลือกชื่อ: คืน [id] หรือ [] (ไม่มีใคร) หรือ null (ปิดไป) */
-export function pickPlayers(title, { multi = false, none, exclude = [], ok = 'โดน!' } = {}) {
-  return sheet(title, done => {
-    const sel = new Set(); let go;
-    const grid = h('div.names', {}, active().filter(p => !exclude.includes(p.id)).map(p => h('button', { type: 'button', style: `--c:${p.color}`, 'aria-pressed': multi ? 'false' : null, onclick: e => { sfx.tap(); if (!multi) return done([p.id]); sel.has(p.id) ? sel.delete(p.id) : sel.add(p.id); e.currentTarget.setAttribute('aria-pressed', sel.has(p.id)); go.disabled = !sel.size; go.textContent = sel.size > 1 ? `${ok} ${sel.size} คน` : ok; } }, p.name)));
-    const row = h('div.row', {}, none && btn(none, () => done([]), 'ghost'), multi && (go = btn(ok, () => done([...sel]), 'big', { disabled: true })));
-    return [grid, (none || multi) && row];
-  });
-}
 export const confirmSheet = (title, text, yes, no = 'ไม่เอา') => sheet(title, done => [h('p', {}, text), h('div.row', {}, btn(no, () => done(false), 'ghost'), btn(yes, () => done(true), 'big'))]);
 
 export function toggle(label, note, get, set) {
@@ -64,7 +55,7 @@ export function toggle(label, note, get, set) {
 export function circleSheet() {
   return sheet('คนในวง', done => {
     const list = h('div.plist'), input = h('input', { id: 'mid-name', maxlength: 14, placeholder: 'เพิ่มชื่อใหม่', 'aria-label': 'เพิ่มชื่อใหม่', autocomplete: 'off', enterkeyhint: 'done' });
-    const draw = () => { const a = active(); list.replaceChildren(...a.map((p, i) => h('div', { style: `--c:${p.color}` }, h('span', {}, p.name), h('small', {}, `โดน ${S.hits[p.id] || 0}`), iconBtn('up', `เลื่อน ${p.name} ขึ้น`, () => { swapPlayers(p.id, a[i - 1].id); draw(); }, i ? '' : 'hid'), iconBtn('x', `เอา ${p.name} ออก`, () => { if (a.length <= MIN) return toast(`ต้องเหลืออย่างน้อย ${MIN} คน`); removePlayer(p.id); draw(); })))); };
+    const draw = () => { const a = active(); list.replaceChildren(...a.map((p, i) => h('div', { style: `--c:${p.color}` }, h('span', {}, p.name), iconBtn('up', `เลื่อน ${p.name} ขึ้น`, () => { swapPlayers(p.id, a[i - 1].id); draw(); }, i ? '' : 'hid'), iconBtn('x', `เอา ${p.name} ออก`, () => { if (a.length <= MIN) return toast(`ต้องเหลืออย่างน้อย ${MIN} คน`); removePlayer(p.id); draw(); })))); };
     draw();
     return [h('p.note', {}, `เรียงตามที่นั่ง วนตามเข็มนาฬิกา ได้สูงสุด ${MAX} คน`), list,
       h('form.add', { onsubmit: e => { e.preventDefault(); const er = addPlayer(input.value); if (er) { sfx.wrong(); return toast(er); } sfx.pop(active().length); input.value = ''; draw(); } }, input, h('button', { type: 'submit' }, 'เพิ่ม')), h('div.row', {}, btn('เสร็จแล้ว', () => done(true), 'big'))];
@@ -91,7 +82,7 @@ export function showSeats({ turn = null, onTap, mark = null, dim = false } = {})
 export function nearSeat(id) { seats?.forEach(s => s.e.classList.toggle('near', s.id === id)); }
 export const seatOf = id => seats.find(s => s.id === id).v;
 export function hideSeats() { seats = null; $('#seats').replaceChildren(); }
-stage.onFrame(() => { if (seats) for (const s of seats) { const [x, y] = stage.project(s.v); s.e.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-50%)`; s.e.style.opacity = stage.mood.zoom > 1.02 && (y < topH + 14 || y > $('#app').clientHeight - botH - 14) ? 0 : 1; } });
+stage.onFrame(() => { if (!seats) return; const zoomed = stage.mood.zoom > 1.02, low = zoomed ? $('#app').clientHeight - botH - 14 : 0; for (const s of seats) { const [x, y] = stage.project(s.v); const at = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-50%)`, o = zoomed && (y < topH + 14 || y > low) ? 0 : 1; if (s.at !== at) s.e.style.transform = s.at = at; if (s.o !== o) s.e.style.opacity = s.o = o; } });
 
 // ขอบจอมืดและแดงตามอารมณ์ของฉาก
 const vig = $('#vig'); let vd = 0, vr = 0;

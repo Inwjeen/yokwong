@@ -4,11 +4,11 @@ let ac, master, bus, white;
 export function unlock() {
   if (!ac) {
     const C = window.AudioContext || window.webkitAudioContext; if (!C) return;
-    try { if (navigator.audioSession) navigator.audioSession.type = 'ambient'; } catch { /* เล่นร่วมกับเพลงของวงได้ */ }
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* ไอโฟน: ให้มีเสียงแม้เปิดโหมดเงียบ */ }
     ac = new C(); const comp = ac.createDynamicsCompressor(); master = ac.createGain(); master.gain.value = S.sound ? .9 : 0; master.connect(comp).connect(ac.destination); newBus();
     white = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate); const d = white.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   }
-  if (ac.state !== 'running') ac.resume();
+  if (ac.state !== 'running') ac.resume().catch(() => {});
 }
 function newBus() { bus = ac.createGain(); bus.connect(master); }
 export function stopAll() { if (!ac) return; const b = bus; b.gain.setTargetAtTime(0, ac.currentTime, .03); setTimeout(() => b.disconnect(), 250); newBus(); }
